@@ -113,13 +113,14 @@ function waitView() {
 
 function sessionList(day, wb) {
   const s = D.sessions[day.sid]; if (!s) return '';
-  let last = '', h = '';
-  s.ex.forEach((e) => {
-    if (e.f !== last) { h += `<div class="phase">${esc(e.f)}</div>`; last = e.f; }
-    const n = e.s[wb - 1];
-    h += `<div class="row"><span class="n">${esc(e.n)}</span><em>${n} ${n === 1 ? 'serie' : 'serie'}</em></div>`;
+  const fl = (k) => `<div class="row"><span class="n">${esc(D.flows[k].nome)}</span><em>${Math.round(D.flows[k].sec / 60)} min</em></div>`;
+  if (s.kind === 'mob') return `<div class="phase">Mobilità</div>${fl(s.flow)}<div class="phase">Defaticamento</div>${fl(s.cool)}`;
+  let h = `<div class="phase">Riscaldamento</div>${fl(s.warm)}`;
+  s.blocks.forEach((b, i) => {
+    h += `<div class="phase">Circuito ${i + 1} · ${esc(b.name)} · ${b.rounds} giri</div>`;
+    b.ex.forEach((c) => { const e = D.ex[c]; h += `<div class="row"><span class="n">${esc(e.nome)}</span><em>${e.hold ? 'tenuta' : e.tipo === 'Per lato' ? 'per lato' : '8 rip.'}</em></div>`; });
   });
-  return h;
+  return h + `<div class="phase">Defaticamento</div>${fl(s.cool)}`;
 }
 
 function viewOggi(el) {
@@ -148,8 +149,7 @@ function viewCheckpoint(el, b) {
   <div class="card"><p style="margin:0">Sei arrivata alla fine del blocco «${BLOCKS[b - 1]}». Rispondi con sincerità: nessuna risposta è sbagliata.</p>
   ${scale('f', 'Fatica', '1 = leggera · 5 = tantissima')}${scale('d', 'Dolori', '1 = nessuno · 5 = forti')}${scale('s', 'Sicurezza nei movimenti', '1 = poca · 5 = tanta')}
   <div id="sug" class="muted" style="margin-top:12px;font-size:13px"></div>
-  <div style="display:grid;gap:8px;margin-top:14px"><button class="btn big" id="av" disabled>Vado avanti 💪🏻</button><button class="btn" id="ri" disabled>Ripeto il blocco</button></div></div>
-  <button class="btn s" id="vid" style="align-self:flex-start">${ic('play')} Guarda il messaggio di Morgana</button>`;
+  <div style="display:grid;gap:8px;margin-top:14px"><button class="btn big" id="av" disabled>Vado avanti 💪🏻</button><button class="btn" id="ri" disabled>Ripeto il blocco</button></div></div>`;
   const upd = () => {
     const ok = st.f && st.d && st.s; $('#av').disabled = $('#ri').disabled = !ok;
     $('#sug').textContent = ok ? ((st.d >= 4 || st.s <= 2) ? 'Con questi valori ti consiglio di ripetere il blocco: nessuna fretta, è il modo giusto per stare bene 🫶🏻' : 'Mi sembra che tu sia pronta per andare avanti ✨') : '';
@@ -167,7 +167,6 @@ function viewCheckpoint(el, b) {
     await load();
   };
   $('#av').onclick = () => save('avanti'); $('#ri').onclick = () => save('ripeti');
-  $('#vid').onclick = () => playSingle('FIS-0' + (b + 4) + '|Video fisso');
 }
 
 function viewCal(el) {
@@ -213,11 +212,10 @@ async function viewLez(el) {
 
 /* ---------- admin ---------- */
 function viewVideo(el) {
-  const vs = Object.values(S.videos).sort((a, b) => a.ordine - b.ordine), n = vs.filter((v) => v.path).length;
-  const gname = { 1: 'Giornata 1 · In piedi e sdraiata', 2: 'Giornata 2 · Pancia in giù, fianco, quattro zampe', 3: 'Giornata 3 · Seduta e libero', 4: 'Giornata 4 · Al muro', 5: 'Giornata 5 · Video fissi' };
-  gname[1] = 'Giornata 1 · A terra, pancia in su';
+  const vs = Object.values(S.videos).filter((v) => v.attivo !== false || v.path).sort((a, b) => (a.giornata === 99) - (b.giornata === 99) || a.ordine - b.ordine), act = vs.filter((v) => v.attivo !== false), n = act.filter((v) => v.path).length;
+  const gname = { 1: 'Già registrati (spiegazione e seguimi separati)', 2: 'Video fissi', 3: 'Flussi di mobilità (un solo video continuo)', 4: 'In piedi', 5: 'Sedia e muro', 6: 'Pancia in giù e flessioni', 7: 'Pancia in su e di fianco', 99: 'Non più usati: puoi eliminarli per liberare spazio' };
   let h = `<div><div class="eyebrow">Solo per te</div><h1 style="font-size:28px;margin-top:4px">Carica video</h1></div>
-  <div class="card"><b>${n} di ${vs.length} caricati</b> <span class="muted">· spazio usato: ${(vs.reduce((t, v) => t + (v.size_bytes || 0), 0) / 1048576).toFixed(0)} MB su circa 1000</span><div class="prog"><i style="width:${(n / vs.length) * 100}%"></i></div>
+  <div class="card"><b>${n} di ${act.length} caricati</b> <span class="muted">· spazio usato: ${(vs.reduce((t, v) => t + (v.size_bytes || 0), 0) / 1048576).toFixed(0)} MB su circa 1000</span><div class="prog"><i style="width:${(n / act.length) * 100}%"></i></div>
   <label class="btn big" style="margin-top:10px;cursor:pointer">${ic('up')} Carica più video insieme<input type="file" accept="video/*" multiple id="bulk" hidden></label>
   <p class="muted" style="font-size:12px;margin:6px 0 0">Scegli i video dal rullino nell’ordine in cui li hai registrati: li abbino io ai posti vuoti, in ordine di ripresa, e tu controlli prima di confermare.</p>
   <p class="muted" style="font-size:12px;margin:6px 0 0">Ogni file deve stare sotto i 50 MB. Registra in 720p HD, formato «Più compatibile». Il caricamento sostituisce il video già presente.</p></div>`;
@@ -225,12 +223,18 @@ function viewVideo(el) {
   vs.forEach((v) => {
     if (v.giornata !== last) { h += `<div class="phase" style="margin-bottom:-6px">${esc(gname[v.giornata] || 'Giornata ' + v.giornata)}</div>`; last = v.giornata; }
     h += `<div class="card" style="padding:10px 12px"><div class="row" style="border:0;padding:0"><span class="st ${v.path ? 'ok' : 'no'}">${v.path ? ic('ok', 'width:13px;height:13px') : ''}</span>
-    <span class="n"><span class="muted">${v.ordine}.</span> <b>${esc(v.codice)}</b> · ${esc(v.clip)}<br><em>${esc(v.nome)}${v.path ? ' · ' + (v.size_bytes / 1048576).toFixed(1) + ' MB' : ' · mancante'}</em></span>
+    <span class="n"><span class="muted">${v.ordine}.</span> <b>${esc(v.codice)}</b> · ${v.clip === 'Completo' ? 'Video completo' : esc(v.clip)}<br><em>${esc(v.nome)}${v.path ? ' · ' + (v.size_bytes / 1048576).toFixed(1) + ' MB' : ' · mancante'}${v.path && v.clip === 'Completo' ? (v.inizio_seguimi != null ? ' · Seguimi da ' + Number(v.inizio_seguimi).toFixed(1) + ' s' : ' · ⚠ segna dove inizia il Seguimi (Anteprima)') : ''}</em></span>
     ${v.path ? `<button class="btn s" data-pv="${esc(v.slot)}">Anteprima</button>` : ''}
-    <label class="btn s ${v.path ? '' : 'f'}" style="margin:0;cursor:pointer">${v.path ? 'Sostituisci' : 'Carica'}<input type="file" accept="video/*" data-up="${esc(v.slot)}" hidden></label></div></div>`;
+    ${v.attivo === false ? `<button class="btn s" data-del="${esc(v.slot)}">Elimina</button>` : `<label class="btn s ${v.path ? '' : 'f'}" style="margin:0;cursor:pointer">${v.path ? 'Sostituisci' : 'Carica'}<input type="file" accept="video/*" data-up="${esc(v.slot)}" hidden></label>`}</div></div>`;
   });
   el.innerHTML = h;
   $('#bulk').onchange = (e) => e.target.files.length && bulkStart([...e.target.files], el);
+  el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sicura? Tocca ancora'; return; }
+    const v = S.videos[b.dataset.del]; b.disabled = true;
+    const r = await sb.storage.from('video').remove([v.path]); if (r.error) { b.disabled = false; return toast('Non sono riuscita a eliminarlo.'); }
+    await sb.from('pc_videos').update({ path: null, size_bytes: null }).eq('slot', v.slot); v.path = null; v.size_bytes = null; toast('Eliminato, spazio liberato ✨'); render();
+  }));
   el.querySelectorAll('[data-pv]').forEach((b) => (b.onclick = () => playSingle(b.dataset.pv)));
   el.querySelectorAll('[data-up]').forEach((i) => (i.onchange = () => i.files[0] && uploadVideo(i.dataset.up, i.files[0], i)));
 }
@@ -248,8 +252,8 @@ async function uploadCore(slot, file) {
 }
 function bulkStart(files, el) {
   let fs = files.slice(); if (new Set(fs.map((f) => f.lastModified)).size === fs.length) fs.sort((a, b) => a.lastModified - b.lastModified);
-  const all = Object.values(S.videos).sort((a, b) => a.ordine - b.ordine), miss = all.filter((v) => !v.path);
-  const opts = (sel) => all.map((v) => `<option value="${esc(v.slot)}" ${v.slot === sel ? 'selected' : ''}>${v.ordine}. ${esc(v.codice)} · ${esc(v.clip)}${v.path ? ' (già caricato)' : ''}</option>`).join('');
+  const all = Object.values(S.videos).filter((v) => v.attivo !== false).sort((a, b) => a.ordine - b.ordine), miss = all.filter((v) => !v.path);
+  const opts = (sel) => `<option value="">— non caricare questo file —</option>` + all.map((v) => `<option value="${esc(v.slot)}" ${v.slot === sel ? 'selected' : ''}>${v.ordine}. ${esc(v.codice)} · ${esc(v.clip)}${v.path ? ' (già caricato)' : ''}</option>`).join('');
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div><h2>Controlla l’abbinamento</h2><p class="muted" style="margin:4px 0 8px">Se un video è nel posto sbagliato, cambialo dal menu. «Anteprima» ti fa rivedere il file.</p>
   ${fs.map((f, i) => `<div class="row" style="align-items:flex-start;flex-direction:column;gap:4px"><span style="font-size:12px" class="muted">${esc(f.name)} · ${(f.size / 1048576).toFixed(1)} MB${f.size > 52428800 ? ' · TROPPO PESANTE, sarà saltato' : ''}</span>
@@ -260,10 +264,12 @@ function bulkStart(files, el) {
   $('#bno', m).onclick = () => m.remove();
   $('#bgo', m).onclick = async () => {
     const sel = [...m.querySelectorAll('select')].map((s) => s.value);
-    if (new Set(sel).size !== sel.length) return ($('#bst', m).textContent = 'Due video sono sullo stesso posto: cambia uno dei due.');
+    const chosen = sel.filter(Boolean);
+    if (new Set(chosen).size !== chosen.length) return ($('#bst', m).textContent = 'Due video sono sullo stesso posto: cambia uno dei due.');
     $('#bgo', m).disabled = true; let ok = 0, bad = [];
     for (let i = 0; i < fs.length; i++) {
       $('#bst', m).textContent = `Carico ${i + 1} di ${fs.length}… non chiudere la pagina.`;
+      if (!sel[i]) continue;
       if (fs[i].size > 52428800) { bad.push(fs[i].name + ' (troppo pesante)'); continue; }
       const err = await uploadCore(sel[i], fs[i]); err ? bad.push(fs[i].name + ' (' + err + ')') : ok++;
     }
@@ -327,6 +333,7 @@ function playerShell() {
   <div class="pl-top"><span id="pt"></span><span id="pc"></span></div>
   <div class="pl-mid" id="pm"><div><div class="lab" id="pl"></div><div class="num" id="pn"></div><div class="txt" id="px"></div></div></div>
   <div class="pl-bot"><span id="pnx"></span><span style="display:flex;gap:6px;align-items:center"><button class="skip" id="psk">Salta</button><button class="pause" id="pp">Pausa</button></span></div>
+  <div class="hold" id="ph"></div>
   <div class="pbar" id="pb" style="width:0"></div>
   <div class="rot" id="rot">Gira il telefono in orizzontale 🔄</div>
   <div class="ov" id="ov"><div style="display:grid;gap:12px;min-width:220px"><h2 style="font-size:30px">In pausa</h2><button class="btn big" id="rs">Riprendi</button><button class="btn" id="ex">Esci dall’allenamento</button></div></div>`;
@@ -334,25 +341,39 @@ function playerShell() {
 }
 const vidItem = (slot, o = {}) => ({ type: 'video', slot, ...o });
 const timerItem = (label, sec, o = {}) => ({ type: 'timer', label, sec, ...o });
-const NOPAUSE = ['Mobilità', 'Defaticamento']; // niente recuperi in mobilità e defaticamento
+const FALLBACK_DEF = ['MOB-09', 'STR-02', 'STR-09']; // stretching già registrati, se manca il video del defaticamento
 function buildQueue(day) {
-  const s = D.sessions[day.sid], q = [], seenNow = new Set(S.seen), fis = (f) => S.videos[f + '|Video fisso'];
-  day.fis.filter((f) => f !== 'FIS-08').forEach((f) => q.push(vidItem(f + '|Video fisso', { title: fis(f)?.nome || f, fb: fis(f)?.nome || '' })));
-  let last = '';
-  s.ex.forEach((e, i) => {
-    if (e.f !== last) {
-      last = e.f; q.push({ type: 'phase', title: e.f });
-      if (e.f === 'Defaticamento' && day.fis.includes('FIS-08')) q.push(vidItem('FIS-08|Video fisso', { title: fis('FIS-08')?.nome || 'Perché finiamo con l’allungamento' }));
+  const s = D.sessions[day.sid], q = [], seenNow = new Set(S.seen), V = (k) => S.videos[k] && S.videos[k].attivo !== false && S.videos[k];
+  day.fis.forEach((f) => q.push(vidItem(f + '|Video fisso', { title: V(f + '|Video fisso')?.nome || f, fb: V(f + '|Video fisso')?.nome || '' })));
+  const flow = (k, phase) => {
+    q.push({ type: 'phase', title: phase });
+    if (V(k + '|Flow') || k !== 'FLOW-DEF') return q.push(vidItem(k + '|Flow', { title: D.flows[k].nome, fb: 'Video «' + D.flows[k].nome + '» non ancora caricato.', fbSec: 15 }));
+    FALLBACK_DEF.forEach((c) => { const sl = c + '|Seguimi'; if (S.videos[sl]?.path) q.push(vidItem(sl, { title: S.videos[sl].nome })); });
+    if (q[q.length - 1].type === 'phase') q.push(vidItem(k + '|Flow', { title: D.flows[k].nome, fb: 'Video «' + D.flows[k].nome + '» non ancora caricato.', fbSec: 15 }));
+  };
+  if (s.kind === 'mob') { flow(s.flow, 'Mobilità'); flow(s.cool, 'Defaticamento'); return q; }
+  flow(s.warm, 'Riscaldamento');
+  const rb = day.b === 1 ? 15 : 10;
+  s.blocks.forEach((b, bi) => {
+    q.push({ type: 'phase', title: `Circuito ${bi + 1} · ${b.name}`, sub: `${b.rounds} giri` });
+    for (let r = 1; r <= b.rounds; r++) {
+      b.ex.forEach((c, ei) => {
+        const e = D.ex[c], one = V(c + '|Completo'), sub = `Giro ${r} di ${b.rounds}`, hold = e.hold ? 30 : 0;
+        const first = !seenNow.has(c);
+        if (one) q.push(vidItem(c + '|Completo', { title: e.nome, sub, startAt: first ? 0 : Number(one.inizio_seguimi) || 0, hold, fb: (first ? (e.txt || []).join(' ') + ' ' : '') + 'Seguimi: ' + e.seg + ' secondi.', fbSec: (first ? 25 : 0) + e.seg, mark: first ? c : null }));
+        else {
+          if (first) q.push(vidItem(c + '|Spiegazione', { title: e.nome, sub: 'Spiegazione', fb: (e.txt || []).join(' '), fbSec: 22, mark: c }));
+          q.push(vidItem(c + '|Seguimi', { title: e.nome, sub, hold, fb: 'Seguimi: ' + e.seg + ' secondi.', fbSec: e.seg }));
+        }
+        seenNow.add(c);
+        const lastEx = ei === b.ex.length - 1;
+        if (!lastEx) q.push(timerItem('Cambio esercizio', b.restEx, { title: 'Bravissima', next: D.ex[b.ex[ei + 1]].nome }));
+        else if (r < b.rounds) q.push(timerItem('Recupero', b.restRound, { title: 'Bravissima', next: 'Giro ' + (r + 1) + ': ' + D.ex[b.ex[0]].nome }));
+      });
     }
-    const n = e.s[day.wb - 1], info = D.ex[e.c] || {}, noPause = NOPAUSE.includes(e.f);
-    for (let k = 1; k <= n; k++) {
-      const sub = n > 1 ? `Serie ${k} di ${n}` : '';
-      if (k === 1 && !seenNow.has(e.c)) { q.push(vidItem(e.c + '|Spiegazione', { title: e.n, sub: 'Spiegazione', fb: (info.txt || []).join(' '), fbSec: 22, mark: e.c })); seenNow.add(e.c); }
-      q.push(vidItem(e.c + '|Seguimi', { title: e.n, sub: sub || 'Seguimi', fb: info.seg || '', fbSec: e.seg }));
-      if (k < n && !noPause) q.push(timerItem('Recupero', day.b === 1 ? 15 : 30, { title: e.n, sub, next: e.n }));
-    }
-    if (i < s.ex.length - 1 && !NOPAUSE.includes(s.ex[i + 1].f)) q.push(timerItem('Cambio esercizio', 15, { title: 'Bravissima', sub: '', next: s.ex[i + 1].n }));
+    if (bi < s.blocks.length - 1) q.push(timerItem('Cambio circuito', 60, { title: 'Brava, un respiro', next: 'Circuito ' + (bi + 2) + ' · ' + s.blocks[bi + 1].name }));
   });
+  flow(s.cool, 'Defaticamento');
   return q;
 }
 async function startPlayer(day) {
@@ -409,7 +430,7 @@ function wait(ms, tick) {
 }
 async function runItem(it) {
   const v = $('#pv', P.el); P.cur = it.type;
-  if (it.type === 'phase') { showMid(it.title, '', ''); $('#pn', P.el).textContent = ''; return wait(2500); }
+  if (it.type === 'phase') { showMid(it.title, '', it.sub || ''); $('#pn', P.el).textContent = ''; return wait(2500); }
   if (it.type === 'timer') return wait(it.sec * 1000, (l) => showMid(it.label, Math.max(0, Math.ceil(l / 1000)), it.next && it.label !== 'Preparati' ? 'Dopo: ' + it.next : (it.label === 'Preparati' ? 'Mettiti in posizione' : '')));
   const url = await getUrl(it.slot);
   if (it.mark) { S.seen.add(it.mark); saveSeen(); }
@@ -419,14 +440,28 @@ async function runItem(it) {
   return new Promise((res) => {
     const done = () => { v.removeEventListener('ended', done); v.removeEventListener('error', done); res(); };
     v.addEventListener('ended', done); v.addEventListener('error', done);
-    v.src = url; if (!P.paused) v.play().catch(() => {});
+    const t0 = it.startAt > 0 ? it.startAt : 0;
+    if (t0) v.addEventListener('loadedmetadata', () => { if (Math.abs(v.currentTime - t0) > 0.5) try { v.currentTime = t0; } catch (e) {} }, { once: true });
+    const ph = $('#ph', P.el); let tk = null;
+    if (it.hold) { ph.classList.add('on'); tk = setInterval(() => { const left = Math.max(0, Math.ceil(it.hold - Math.max(0, v.currentTime - t0))); ph.textContent = left + ' s'; }, 250); }
+    v.addEventListener('ended', () => { clearInterval(tk); ph.classList.remove('on'); }, { once: true });
+    v.src = url + (t0 ? '#t=' + t0 : ''); if (!P.paused) v.play().catch(() => {});
   });
 }
 async function playSingle(slot) {
   const url = await getUrl(slot); if (!url) return toast('Questo video non è ancora stato caricato.');
   const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div><video src="${esc(url)}" controls autoplay playsinline style="width:100%;border-radius:12px;background:#000"></video><p><button class="btn" id="cl">Chiudi</button></p></div>`;
+  const mark = slot.endsWith('|Completo') && S.prof?.is_admin;
+  m.innerHTML = `<div><video id="mv" src="${esc(url)}" controls autoplay playsinline style="width:100%;border-radius:12px;background:#000"></video>
+  ${mark ? `<p class="muted" style="font-size:13px">Metti in pausa quando finisce la spiegazione, nel punto in cui dici «Seguimi», poi premi il pulsante.</p><button class="btn f" id="mk">Qui inizia il Seguimi</button>` : ''}
+  <p><button class="btn" id="cl">Chiudi</button></p></div>`;
   document.body.appendChild(m); m.onclick = (e) => { if (e.target === m || e.target.id === 'cl') m.remove(); };
+  if (mark) $('#mk', m).onclick = async () => {
+    const t = Math.max(0, Number(($('#mv', m).currentTime - 0.3).toFixed(1)));
+    const { error } = await sb.from('pc_videos').update({ inizio_seguimi: t }).eq('slot', slot);
+    if (error) return toast('Non sono riuscita a salvare il punto.');
+    S.videos[slot].inizio_seguimi = t; toast(`Il Seguimi parte da ${t} secondi ✨`); m.remove(); render();
+  };
 }
 
 boot();

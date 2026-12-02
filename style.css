@@ -88,3 +88,6 @@ input[type=date]{max-width:100%;min-width:0}
 .app-wrap .shell{overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0;max-width:none;width:100%;padding-top:env(safe-area-inset-top)}
 .app-wrap .page{max-width:560px;margin:0 auto;width:100%}
 .tabs{position:static;flex:none}
+
+.hold{position:absolute;right:max(16px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);font-family:'Bricolage Grotesque',sans-serif;font-size:clamp(44px,16vh,110px);font-weight:700;color:#fff;background:#06101Caa;border-radius:20px;padding:6px 18px;display:none;z-index:2}
+.hold.on{display:block}
